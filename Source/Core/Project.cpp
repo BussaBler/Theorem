@@ -11,7 +11,7 @@ std::shared_ptr<Project> Project::activeProject = nullptr;
 
 std::shared_ptr<Project> Project::load(const std::filesystem::path& projectPath) {
     if (!Axiom::FileSystem::exists(projectPath)) {
-        Axiom::AX_LOG_ERROR("Project file not found: {}", projectPath.generic_string());
+        AX_LOG_ERROR("Project file not found: {}", projectPath.generic_string());
         return nullptr;
     }
 
@@ -43,7 +43,7 @@ std::shared_ptr<Project> Project::createNew(const std::string& name, const std::
 
 void Project::saveActive(const std::filesystem::path& filePath) {
     if (!activeProject) {
-        Axiom::AX_LOG_WARN("No active project to save");
+        AX_LOG_WARN("No active project to save");
         return;
     }
 

@@ -16,7 +16,7 @@ class EditorLayer : public Axiom::Layer {
     void onUpdate() override;
     void onUIRender() override;
     void onEvent(Axiom::Event& event) override;
-    void onRender(Axiom::RenderGraph& commandBuffer) override;
+    void onRender() override;
 
   private:
     void refreshHierarchyPanel();

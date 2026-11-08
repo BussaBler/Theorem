@@ -9,17 +9,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <ratio>
 
 EditorLayer::EditorLayer() : Axiom::Layer("EditorLayer") {
 }
 
 void EditorLayer::onAttach() {
-    Axiom::AX_LOG_INFO("EditorLayer attached");
-    Axiom::Locator::getWindow()->setSize(1280, 720);
-    viewportSize = Axiom::Locator::getRenderer()->getCurrentRenderTargetSize();
+    AX_LOG_INFO("EditorLayer attached");
+    context().window->setSize(1280, 720);
+    viewportSize = context().rhi->getCurrentRenderTargetSize();
 
     mainUiContext = {
-        .renderer = Axiom::Locator::getUIRenderer(),
+        .renderer = context().uiRenderer,
         .theme = &Axiom::UITheme::getDefault(),
         .layer = 0,
     };
@@ -81,20 +82,21 @@ void EditorLayer::onAttach() {
     inspectorPanel->setId("InspectorPanel");
     rightPanel->addSlot(inspectorPanel).setMargin(mainUiContext.theme->itemMargin);
 
-    scene = std::make_shared<Axiom::Scene>();
+    scene = std::make_shared<Axiom::Scene>(*context().componentRegistry);
     Axiom::SceneSerializer sceneSerializer(scene.get());
     ProjectConfig projectConfig = Project::getActive()->getConfig();
 
     if (Axiom::FileSystem::exists(projectConfig.startScene)) {
         if (!sceneSerializer.deserialize(projectConfig.startScene)) {
-            Axiom::AX_LOG_ERROR("Failed to deserialize the project scene");
+            AX_LOG_ERROR("Failed to deserialize the project scene");
         }
     } else {
         // TODO: create a default scene
     }
 
-    Axiom::UUID textureHandle = Axiom::AssetManager::importAsset("Redstone Block", "project://Assets/Textures/redstone_block.png", Axiom::AssetType::Texture);
-    textureAsset = Axiom::AssetManager::getAsset<Axiom::TextureAsset>(textureHandle);
+    Axiom::UUID textureHandle =
+        context().assetManager->importAsset("Redstone Block", "project://Assets/Textures/redstone_block.png", Axiom::AssetType::Texture);
+    textureAsset = context().assetManager->getAsset<Axiom::TextureAsset>(textureHandle);
 
     Axiom::Texture::CreateInfo createInfo = {
         .width = 1920,
@@ -104,7 +106,6 @@ void EditorLayer::onAttach() {
         .format = Axiom::Format::B8G8R8A8Unorm,
         .usage = Axiom::TextureUsage::ColorAttachment | Axiom::TextureUsage::Sampled,
         .aspect = Axiom::TextureAspect::Color,
-        .initialState = Axiom::TextureState::Undefined,
         .memoryUsage = Axiom::MemoryUsage::GPUOnly,
     };
     Axiom::Texture::CreateInfo depthCreateInfo = {
@@ -115,17 +116,16 @@ void EditorLayer::onAttach() {
         .format = Axiom::Format::D32sFloat,
         .usage = Axiom::TextureUsage::DepthStencilAttachment,
         .aspect = Axiom::TextureAspect::Depth,
-        .initialState = Axiom::TextureState::Undefined,
         .memoryUsage = Axiom::MemoryUsage::GPUOnly,
     };
-    uint32_t frameCount = Axiom::Locator::getRenderer()->getFrameCount();
+    uint32_t frameCount = context().rhi->getFrameCount();
 
     sceneTextures.resize(frameCount);
     depthTextures.resize(frameCount);
 
     for (uint32_t i = 0; i < frameCount; ++i) {
-        sceneTextures[i] = Axiom::Locator::getRenderer()->createTexture(createInfo);
-        depthTextures[i] = Axiom::Locator::getRenderer()->createTexture(depthCreateInfo);
+        sceneTextures[i] = context().rhi->createTexture(createInfo);
+        depthTextures[i] = context().rhi->createTexture(depthCreateInfo);
     }
 
     editorCamera = std::make_unique<EditorCamera>(Math::Vec3(0.0f, 5.0f, 10.0f), -25.0f);
@@ -138,18 +138,18 @@ void EditorLayer::onDetach() {
     ProjectConfig projectConfig = Project::getActive()->getConfig();
     Axiom::SceneSerializer sceneSerializer(scene.get());
     sceneSerializer.serialize(projectConfig.startScene);
-    Axiom::AssetManager::serializeManifest("project://ProjectManifest.json", "project://");
+    context().assetManager->serializeManifest("project://ProjectManifest.json", "project://");
     std::string projectFileName = "project://" + projectConfig.name + ".theorem";
     Project::saveActive(projectFileName);
 
-    Axiom::AX_LOG_INFO("EditorLayer detached");
+    AX_LOG_INFO("EditorLayer detached");
 }
 
 void EditorLayer::onUpdate() {
     editorCamera->onUpdate(0.125f);
     scene->onUpdate(0.125f);
-    float winWidth = Axiom::Locator::getWindow()->getWidth();
-    float winHeight = Axiom::Locator::getWindow()->getHeight();
+    float winWidth = context().window->getWidth();
+    float winHeight = context().window->getHeight();
     if (shouldRefreshHierarchy) {
         refreshHierarchyPanel();
         shouldRefreshHierarchy = false;
@@ -163,8 +163,8 @@ void EditorLayer::onUpdate() {
 }
 
 void EditorLayer::onUIRender() {
-    mainUiContext.renderer->pushScissorRect({{0, 0}, {Axiom::Locator::getWindow()->getWidth(), Axiom::Locator::getWindow()->getHeight()}}, mainUiContext.layer);
-    uiRoot->onRender(mainUiContext, Math::Rect({0, 0}, {Axiom::Locator::getWindow()->getWidth(), Axiom::Locator::getWindow()->getHeight()}));
+    mainUiContext.renderer->pushScissorRect({{0, 0}, {context().window->getWidth(), context().window->getHeight()}}, mainUiContext.layer);
+    uiRoot->onRender(mainUiContext, Math::Rect({0, 0}, {context().window->getWidth(), context().window->getHeight()}));
     mainUiContext.renderer->popScissorRect(mainUiContext.layer);
 }
 
@@ -191,8 +191,8 @@ void EditorLayer::onEvent(Axiom::Event& event) {
     }
 }
 
-void EditorLayer::onRender(Axiom::RenderGraph& renderGraph) {
-    uint32_t currentFrameIndex = Axiom::Locator::getRenderer()->getCurrentFrameIndex();
+void EditorLayer::onRender() {
+    uint32_t currentFrameIndex = context().rhi->getCurrentFrameIndex();
     std::shared_ptr<Axiom::Texture> renderTarget = sceneTextures[currentFrameIndex];
     std::shared_ptr<Axiom::Texture> depthTexture = depthTextures[currentFrameIndex];
 
@@ -211,7 +211,7 @@ void EditorLayer::onRender(Axiom::RenderGraph& renderGraph) {
         renderContext.gizmosPosition = selectedEntity.getComponent<Axiom::TransformComponent>().position;
     }
 
-    Axiom::Locator::getRenderer()->getFRP()->render(renderGraph, renderContext);
+    context().sceneRenderer->renderSceneView(renderContext);
 
     viewportImage->setTexture(renderTarget);
 }
@@ -305,7 +305,7 @@ void EditorLayer::refreshInspectorPanel() {
         inspectorPanel->addSlot(tagRow).setVerticalAlignment(Axiom::UIAlignment::Start);
     }
 
-    for (const auto& [componentId, dataPtr] : selectedEntity.getComponents()) {
+    for (const auto& [componentId, dataPtr] : selectedEntity.getAllComponents()) {
         const Axiom::ComponentInfo* componentInfo = Axiom::ComponentReflection::getComponentInfo(componentId);
 
         if (!componentInfo || componentInfo->name == "TagComponent" || componentInfo->name == "Tag") {
@@ -315,7 +315,7 @@ void EditorLayer::refreshInspectorPanel() {
         auto componentGroup = std::make_shared<Axiom::UICollapsableGroup>(componentInfo->name.substr(0, componentInfo->name.find("Component")));
 
         for (const auto& field : componentInfo->fields) {
-            auto fieldUI = InspectorUI::createFieldUI(selectedEntity, componentId, field, mainUiContext.theme);
+            auto fieldUI = InspectorUI::createFieldUI(selectedEntity, componentId, field, mainUiContext.theme, *context().window, *context().assetManager);
 
             if (fieldUI) {
                 auto row = std::make_shared<Axiom::UIHorizontalBox>();
@@ -400,7 +400,7 @@ void EditorLayer::refreshProfilerPanel() {
 
     auto slots = profilerPanel->getSlots();
     for (size_t i = 0; i < profiles.size(); ++i) {
-        auto ms = std::chrono::duration_cast<std::chrono::duration<double>>(profiles[i].duration);
+        auto ms = std::chrono::duration_cast<std::chrono::duration<double, std::milli>>(profiles[i].duration);
         auto labelText = std::format("{}: {:.4f} ms", profiles[i].name, ms.count());
         auto textWidget = std::static_pointer_cast<Axiom::UIText>(slots[i + 1].content);
         textWidget->setText(labelText);

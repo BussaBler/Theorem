@@ -1,6 +1,5 @@
 #include "ProjectHubLayer.h"
 
-#include "Core/Locator.h"
 #include "Core/Log.h"
 #include "EditorLayer.h"
 #include "Project.h"
@@ -18,26 +17,26 @@ ProjectHubLayer::ProjectHubLayer() : Axiom::Layer("ProjectHubLayer") {
 }
 
 void ProjectHubLayer::onAttach() {
-    Axiom::AX_LOG_INFO("Project Hub Layer Attached");
-    hubUiContext = {.renderer = Axiom::Locator::getUIRenderer(), .theme = &Axiom::UITheme::getDefault(), .layer = 0};
+    AX_LOG_INFO("Project Hub Layer Attached");
+    hubUiContext = {.renderer = context().uiRenderer, .theme = &Axiom::UITheme::getDefault(), .layer = 0};
 
     loadRecentProjects();
     buildUI();
 }
 
 void ProjectHubLayer::onDetach() {
-    Axiom::AX_LOG_INFO("Project Hub Layer Detached");
+    AX_LOG_INFO("Project Hub Layer Detached");
 }
 
 void ProjectHubLayer::onUpdate() {
-    float winWidth = Axiom::Locator::getWindow()->getWidth();
-    float winHeight = Axiom::Locator::getWindow()->getHeight();
+    float winWidth = context().window->getWidth();
+    float winHeight = context().window->getHeight();
     uiRoot->updateLayout(hubUiContext, Math::Vec2::zero(), Math::Vec2(winWidth, winHeight));
 }
 
 void ProjectHubLayer::onUIRender() {
-    hubUiContext.renderer->pushScissorRect({{0, 0}, {Axiom::Locator::getWindow()->getWidth(), Axiom::Locator::getWindow()->getHeight()}}, hubUiContext.layer);
-    uiRoot->onRender(hubUiContext, {{0, 0}, {Axiom::Locator::getWindow()->getWidth(), Axiom::Locator::getWindow()->getHeight()}});
+    hubUiContext.renderer->pushScissorRect({{0, 0}, {context().window->getWidth(), context().window->getHeight()}}, hubUiContext.layer);
+    uiRoot->onRender(hubUiContext, {{0, 0}, {context().window->getWidth(), context().window->getHeight()}});
     hubUiContext.renderer->popScissorRect(hubUiContext.layer);
 }
 
@@ -45,7 +44,7 @@ void ProjectHubLayer::onEvent(Axiom::Event& event) {
     uiRoot->onEvent(event);
 }
 
-void ProjectHubLayer::onRender(Axiom::RenderGraph& renderGraph) {
+void ProjectHubLayer::onRender() {
 }
 
 void ProjectHubLayer::buildUI() {
@@ -166,20 +165,20 @@ void ProjectHubLayer::openProject(const std::filesystem::path& projectPath) {
     }
 
     if (!projectFilePath.empty()) {
-        Axiom::AX_LOG_INFO("Loading project: {}", projectFilePath.string());
+        AX_LOG_INFO("Loading project: {}", projectFilePath.string());
         Project::load(projectFilePath);
     } else {
-        Axiom::AX_LOG_INFO("Initializing a new project...");
+        AX_LOG_INFO("Initializing a new project...");
         std::string defaultName = projectPath.filename().string();
         Project::createNew(defaultName, "project://");
     }
 
     std::filesystem::path manifestPath = "project://ProjectManifest.json";
     if (Axiom::FileSystem::exists(manifestPath)) {
-        Axiom::AX_LOG_INFO("Loading project assets...");
-        Axiom::AssetManager::deserializeManifest(manifestPath);
+        AX_LOG_INFO("Loading project assets...");
+        context().assetManager->deserializeManifest(manifestPath);
     } else {
-        Axiom::AX_LOG_INFO("Creating a new project asset manifest");
+        AX_LOG_INFO("Creating a new project asset manifest");
     }
 
     addToRecentProjects(Project::getActive()->getConfig().name, projectPath);

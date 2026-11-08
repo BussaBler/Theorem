@@ -28,7 +28,7 @@ class ProjectHubLayer : public Axiom::Layer {
     void onUpdate() override;
     void onUIRender() override;
     void onEvent(Axiom::Event& event) override;
-    void onRender(Axiom::RenderGraph& renderGraph) override;
+    void onRender() override;
 
   private:
     void buildUI();

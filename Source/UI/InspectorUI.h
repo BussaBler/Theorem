@@ -1,5 +1,4 @@
 #pragma once
-
 #include <Axiom.h>
 #include <cstdint>
 #include <functional>
@@ -11,7 +10,7 @@ class InspectorUI {
     using OnRequestAssetCallback = std::function<void(Axiom::UUID*, std::shared_ptr<Axiom::UIButton>, const Axiom::FieldInfo&)>;
 
     static std::shared_ptr<Axiom::UIElement> createFieldUI(Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
-                                                           const Axiom::UITheme* theme);
+                                                           const Axiom::UITheme* theme, Axiom::Window& window, Axiom::AssetManager& assetManager);
 
   private:
     static void buildFloatUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field);
@@ -24,6 +23,6 @@ class InspectorUI {
     static void buildColorUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
                              const Axiom::UITheme*);
     static void buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
-                                   const Axiom::UITheme*);
+                                   const Axiom::UITheme*, Axiom::Window& window, Axiom::AssetManager& assetManager);
     static void buildEnumUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field);
 };

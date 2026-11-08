@@ -6,7 +6,7 @@
 #include <vector>
 
 std::shared_ptr<Axiom::UIElement> InspectorUI::createFieldUI(Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
-                                                             const Axiom::UITheme* theme) {
+                                                             const Axiom::UITheme* theme, Axiom::Window& window, Axiom::AssetManager& assetManager) {
     auto horizontalBox = std::make_shared<Axiom::UIHorizontalBox>();
 
     std::string displayName = "";
@@ -50,7 +50,7 @@ std::shared_ptr<Axiom::UIElement> InspectorUI::createFieldUI(Axiom::Entity entit
         buildColorUI(horizontalBox, entity, componentId, field, theme);
         break;
     case Axiom::FieldType::AssetHandle:
-        buildAssetHandleUI(horizontalBox, entity, componentId, field, theme);
+        buildAssetHandleUI(horizontalBox, entity, componentId, field, theme, window, assetManager);
         break;
     case Axiom::FieldType::Enum:
         buildEnumUI(horizontalBox, entity, componentId, field);
@@ -385,22 +385,22 @@ void InspectorUI::buildColorUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axio
 }
 
 void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
-                                     const Axiom::UITheme* theme) {
+                                     const Axiom::UITheme* theme, Axiom::Window& window, Axiom::AssetManager& assetManager) {
     auto slotBox = std::make_shared<Axiom::UIHorizontalBox>();
 
-    auto getAssetName = [entity, componentId, offset = field.offset]() -> std::string {
+    auto getAssetName = [&assetManager, entity, componentId, offset = field.offset]() -> std::string {
         void* compData = entity.getComponentData(componentId);
         if (!compData)
             return "None";
         Axiom::UUID id = *reinterpret_cast<Axiom::UUID*>(static_cast<char*>(compData) + offset);
         if (id.isValid())
-            return Axiom::AssetManager::getMetadata(id).name;
+            return assetManager.getMetadata(id).name;
         return "None";
     };
 
     auto assetButton = std::make_shared<Axiom::UIButton>();
     assetButton->setText(getAssetName());
-    assetButton->setOnClick([assetButton, field, entity, componentId, offset = field.offset, getAssetName, theme]() {
+    assetButton->setOnClick([&window, &assetManager, assetButton, field, entity, componentId, offset = field.offset, getAssetName, theme]() {
         Axiom::UICanvas* canvas = assetButton->getParentCanvas();
         if (!canvas)
             return;
@@ -428,9 +428,9 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
 
         auto scrollBox = std::make_shared<Axiom::UIScrollBox>();
 
-        std::vector<Axiom::UUID> assetsIds = Axiom::AssetManager::getAssetsByType(field.assetType);
+        std::vector<Axiom::UUID> assetsIds = assetManager.getAssetsByType(field.assetType);
         for (const auto& id : assetsIds) {
-            std::string assetName = Axiom::AssetManager::getMetadata(id).name;
+            std::string assetName = assetManager.getMetadata(id).name;
             auto itemBtn = std::make_shared<Axiom::UIButton>();
             itemBtn->setText(assetName);
             itemBtn->setOnClick([entity, componentId, offset, id, assetButton, getAssetName, canvas]() {
@@ -450,7 +450,7 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
 
         modalPanel->addSlot(mainLayout).setAlignment(Axiom::UIAlignment::Fill, Axiom::UIAlignment::Fill);
 
-        Math::Vec2 screenSize = Math::Vec2(Axiom::Locator::getWindow()->getWidth(), Axiom::Locator::getWindow()->getHeight());
+        Math::Vec2 screenSize = Math::Vec2(window.getWidth(), window.getHeight());
         Math::Vec2 modalPos = (screenSize - modalSize) * 0.5f;
 
         canvas->openPopup(modalPanel, modalPos);

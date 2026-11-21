@@ -6,12 +6,11 @@
 #include "UI/UIElement.h"
 #include "UI/UISlot.h"
 #include "Utils/FileSystem.h"
-#include "Utils/JSONSerializer.h"
+#include "Utils/JSONValue.h"
+#include "Utils/Serializer.h"
 
-#include <algorithm>
 #include <filesystem>
 #include <string>
-#include <vector>
 
 ProjectHubLayer::ProjectHubLayer() : Axiom::Layer("ProjectHubLayer") {
 }
@@ -100,15 +99,18 @@ void ProjectHubLayer::loadRecentProjects() {
 
     if (Axiom::FileSystem::exists(recentProjectsPath)) {
         std::string jsonStr = Axiom::FileSystem::readFileStr(recentProjectsPath);
-        Axiom::JSONValue root = Axiom::JSONSerializer::deserialize(jsonStr);
+        auto rootValue = Axiom::Serializer::deserializeJSON(jsonStr);
+        if (rootValue) {
+            if (rootValue.value()["Projects"].is<Axiom::JSONValue::Array>()) {
+                for (const auto& projectValue : rootValue.value()["Projects"].get<Axiom::JSONValue::Array>()) {
+                    auto projName = projectValue["Name"].text();
+                    auto projPath = projectValue["Path"].text();
+                    if (!projName || !projPath) {
+                        continue;
+                    }
 
-        std::vector<Axiom::JSONValue> list = root.getChild("Projects").getArrayElements();
-        for (const auto& projNode : list) {
-            std::string name = projNode.getChild("Name").getString();
-            std::filesystem::path path = projNode.getChild("Path").getString();
-
-            if (!path.empty()) {
-                recentProjects.push_back({name, path});
+                    recentProjects.emplace_back(projName.value(), projPath.value());
+                }
             }
         }
     }
@@ -124,22 +126,18 @@ void ProjectHubLayer::addToRecentProjects(const std::string& name, const std::fi
         recentProjects.pop_back();
     }
 
-    Axiom::JSONValue root;
-    Axiom::JSONValue projectsArray;
+    Axiom::JSONValue root = Axiom::JSONValue::Objects{};
+    Axiom::JSONValue& projectsArray = root["Projects"];
+    projectsArray = Axiom::JSONValue::Array{};
 
     for (const auto& project : recentProjects) {
-        Axiom::JSONValue projectNode;
-        Axiom::JSONValue nameNode;
-        nameNode.setString(project.name);
-        Axiom::JSONValue pathNode;
-        pathNode.setString(project.path.string());
-        projectNode.setChild("Name", nameNode);
-        projectNode.setChild("Path", pathNode);
-        projectsArray.addArrayElement(projectNode);
+        Axiom::JSONValue projectValue = Axiom::JSONValue::Objects{};
+        projectValue["Name"] = project.name;
+        projectValue["Path"] = project.path.string();
+        projectsArray.append(projectValue);
     }
 
-    root.setChild("Projects", projectsArray);
-    Axiom::FileSystem::writeFile("app://RecentProjects.json", Axiom::JSONSerializer::serialize(root));
+    Axiom::FileSystem::writeFile("app://RecentProjects.json", Axiom::Serializer::serializeJSON(root));
 }
 
 void ProjectHubLayer::openProject(const std::filesystem::path& projectPath) {

@@ -4,7 +4,10 @@
 #include "Math/Color.h"
 #include "Project.h"
 #include "UI/InspectorUI.h"
+#include "UI/UICollapsableGroup.h"
+#include "UI/UIHorizontalBox.h"
 #include "UI/UIPanel.h"
+#include "UI/UISlot.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -305,25 +308,20 @@ void EditorLayer::refreshInspectorPanel() {
         inspectorPanel->addSlot(tagRow).setVerticalAlignment(Axiom::UIAlignment::Start);
     }
 
-    for (const auto& [componentId, dataPtr] : selectedEntity.getAllComponents()) {
-        const Axiom::ComponentInfo* componentInfo = Axiom::ComponentReflection::getComponentInfo(componentId);
+    for (const auto& componentType : scene->getComponentRegistry().all()) {
+        if (componentType->has(selectedEntity)) {
+            auto componentGroup = std::make_shared<Axiom::UICollapsableGroup>(componentType->getName());
 
-        if (!componentInfo || componentInfo->name == "TagComponent" || componentInfo->name == "Tag") {
-            continue;
-        }
-
-        auto componentGroup = std::make_shared<Axiom::UICollapsableGroup>(componentInfo->name.substr(0, componentInfo->name.find("Component")));
-
-        for (const auto& field : componentInfo->fields) {
-            auto fieldUI = InspectorUI::createFieldUI(selectedEntity, componentId, field, mainUiContext.theme, *context().window, *context().assetManager);
-
-            if (fieldUI) {
-                auto row = std::make_shared<Axiom::UIHorizontalBox>();
-                row->addSlot(fieldUI).setHorizontalAlignment(Axiom::UIAlignment::Fill);
-                componentGroup->addSlot(row);
+            for (const auto& field : componentType->getFields()) {
+                auto fieldUI = InspectorUI::createFieldUI(selectedEntity, field, mainUiContext.theme, *context().window, *context().assetManager);
+                if (fieldUI) {
+                    auto row = std::make_shared<Axiom::UIHorizontalBox>();
+                    row->addSlot(fieldUI).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+                    componentGroup->addSlot(row);
+                }
             }
+            inspectorPanel->addSlot(componentGroup).setVerticalAlignment(Axiom::UIAlignment::Start);
         }
-        inspectorPanel->addSlot(componentGroup).setVerticalAlignment(Axiom::UIAlignment::Start);
     }
 
     auto addComponentGroup = std::make_shared<Axiom::UICollapsableGroup>("+ Add Component");
@@ -340,23 +338,17 @@ void EditorLayer::refreshInspectorPanel() {
         return btn;
     };
 
-    const auto& allComponents = Axiom::ComponentReflection::getRegistry();
-    for (const auto& [componentId, componentInfo] : allComponents) {
-        if (componentInfo.name == "TagComponent" || componentInfo.name == "Tag") {
-            continue;
-        }
-
-        if (selectedEntity.hasComponent(componentId)) {
+    for (const auto& componentType : scene->getComponentRegistry().all()) {
+        if (componentType->has(selectedEntity)) {
             continue;
         }
 
         addComponentGroup
             ->addSlot(createAddButton(
-                componentInfo.name.substr(0, componentInfo.name.find("Component")), [this, componentId]() { return selectedEntity.hasComponent(componentId); },
-                [this, componentId, componentInfo]() { Axiom::ComponentReflection::addComponent(selectedEntity, componentInfo.name, nullptr); }))
+                componentType->getName(), [selectedEntity = this->selectedEntity, &componentType]() { return componentType->has(selectedEntity); },
+                [selectedEntity = this->selectedEntity, &componentType]() { componentType->add(selectedEntity); }))
             .setHorizontalAlignment(Axiom::UIAlignment::Fill);
     }
-
     inspectorPanel->addSlot(addComponentGroup).setVerticalAlignment(Axiom::UIAlignment::Start);
 }
 

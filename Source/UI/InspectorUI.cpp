@@ -1,59 +1,71 @@
 #include "InspectorUI.h"
 
+#include "Asset/UUID.h"
+#include "ECS/Reflection.h"
+#include "Math/Color.h"
+#include "Math/Vec.h"
+
 #include <functional>
 #include <memory>
 #include <string>
-#include <vector>
 
-std::shared_ptr<Axiom::UIElement> InspectorUI::createFieldUI(Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
-                                                             const Axiom::UITheme* theme, Axiom::Window& window, Axiom::AssetManager& assetManager) {
+template <typename T, typename Modify> std::function<void(float)> componentSetter(Axiom::Entity entity, const Axiom::Field& field, Modify modify) {
+    return [entity, field, modify](float v) {
+        T value = field.get<T>(entity);
+        modify(value, v);
+        field.set(entity, value);
+    };
+}
+
+std::shared_ptr<Axiom::UIElement> InspectorUI::createFieldUI(Axiom::Entity entity, const Axiom::Field& field, const Axiom::UITheme* theme,
+                                                             Axiom::Window& window, Axiom::AssetManager& assetManager) {
     auto horizontalBox = std::make_shared<Axiom::UIHorizontalBox>();
 
     std::string displayName = "";
-    for (size_t i = 0; i < field.name.size(); i++) {
+    for (size_t i = 0; i < field.getName().size(); i++) {
         if (i == 0) {
-            displayName += std::toupper(field.name[i]);
-        } else if (std::isupper(field.name[i])) {
+            displayName += std::toupper(field.getName()[i]);
+        } else if (std::isupper(field.getName()[i])) {
             displayName += " ";
-            displayName += field.name[i];
+            displayName += field.getName()[i];
         } else {
-            displayName += field.name[i];
+            displayName += field.getName()[i];
         }
     }
 
     auto label = std::make_shared<Axiom::UIText>(displayName);
     horizontalBox->addSlot(label).setFixedSize({120.0f, -1.0f}).setVerticalAlignment(Axiom::UIAlignment::Start);
 
-    switch (field.type) {
+    switch (field.getType()) {
     case Axiom::FieldType::Float:
-        buildFloatUI(horizontalBox, entity, componentId, field);
+        buildFloatUI(horizontalBox, entity, field);
         break;
     case Axiom::FieldType::Int:
-        buildIntUI(horizontalBox, entity, componentId, field);
+        buildIntUI(horizontalBox, entity, field);
         break;
     case Axiom::FieldType::Bool:
-        buildBoolUI(horizontalBox, entity, componentId, field);
+        buildBoolUI(horizontalBox, entity, field);
         break;
     case Axiom::FieldType::String:
-        buildStringUI(horizontalBox, entity, componentId, field);
+        buildStringUI(horizontalBox, entity, field);
         break;
     case Axiom::FieldType::Vec2:
-        buildVec2UI(horizontalBox, entity, componentId, field);
+        buildVec2UI(horizontalBox, entity, field);
         break;
     case Axiom::FieldType::Vec3:
-        buildVec3UI(horizontalBox, entity, componentId, field);
+        buildVec3UI(horizontalBox, entity, field);
         break;
     case Axiom::FieldType::Vec4:
-        buildVec4UI(horizontalBox, entity, componentId, field);
+        buildVec4UI(horizontalBox, entity, field);
         break;
     case Axiom::FieldType::Color:
-        buildColorUI(horizontalBox, entity, componentId, field, theme);
+        buildColorUI(horizontalBox, entity, field, theme);
         break;
     case Axiom::FieldType::AssetHandle:
-        buildAssetHandleUI(horizontalBox, entity, componentId, field, theme, window, assetManager);
+        buildAssetHandleUI(horizontalBox, entity, field, theme, window, assetManager);
         break;
     case Axiom::FieldType::Enum:
-        buildEnumUI(horizontalBox, entity, componentId, field);
+        buildEnumUI(horizontalBox, entity, field);
         break;
     default:
         break;
@@ -62,79 +74,35 @@ std::shared_ptr<Axiom::UIElement> InspectorUI::createFieldUI(Axiom::Entity entit
     return horizontalBox;
 }
 
-void InspectorUI::buildFloatUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildFloatUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto drag = std::make_shared<Axiom::UIScalarField<float>>();
-    drag->setValueGetter([entity, componentId, offset = field.offset]() -> float {
-        void* compData = entity.getComponentData(componentId);
-        if (!compData) {
-            return 0.0f;
-        }
-        return *reinterpret_cast<float*>(static_cast<char*>(compData) + offset);
-    });
-    drag->setValueSetter([entity, componentId, offset = field.offset](float newValue) mutable {
-        void* compData = entity.getComponentData(componentId);
-        if (compData) {
-            *reinterpret_cast<float*>(static_cast<char*>(compData) + offset) = newValue;
-        }
-    });
+    drag->setValueGetter([entity, field]() -> float { return field.get<float>(entity); });
+    drag->setValueSetter([entity, field](float newValue) { field.set(entity, newValue); });
     box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill);
 }
 
-void InspectorUI::buildIntUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildIntUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto drag = std::make_shared<Axiom::UIScalarField<int>>();
-    drag->setValueGetter([entity, componentId, offset = field.offset] -> int {
-        void* compData = entity.getComponentData(componentId);
-        if (!compData) {
-            return 0;
-        }
-        return *reinterpret_cast<int*>(static_cast<char*>(compData) + offset);
-    });
-    drag->setValueSetter([entity, componentId, offset = field.offset](int newValue) mutable {
-        void* compData = entity.getComponentData(componentId);
-        if (compData) {
-            *reinterpret_cast<int*>(static_cast<char*>(compData) + offset) = newValue;
-        }
-    });
+    drag->setValueGetter([entity, field] -> int { return field.get<int>(entity); });
+    drag->setValueSetter([entity, field](int newValue) { field.set(entity, newValue); });
     box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill);
 }
 
-void InspectorUI::buildBoolUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildBoolUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto checkBox = std::make_shared<Axiom::UICheckbox>();
-    checkBox->setValueGetter([entity, componentId, offset = field.offset]() -> bool {
-        void* compData = entity.getComponentData(componentId);
-        if (!compData) {
-            return false;
-        }
-        return *reinterpret_cast<bool*>(static_cast<char*>(compData) + offset);
-    });
-    checkBox->setValueSetter([entity, componentId, offset = field.offset](bool newValue) mutable {
-        void* compData = entity.getComponentData(componentId);
-        if (compData) {
-            *reinterpret_cast<bool*>(static_cast<char*>(compData) + offset) = newValue;
-        }
-    });
+    checkBox->setValueGetter([entity, field]() -> bool { return field.get<bool>(entity); });
+    checkBox->setValueSetter([entity, field](bool newValue) { field.set(entity, newValue); });
     box->addSlot(checkBox).setHorizontalAlignment(Axiom::UIAlignment::Start);
 }
 
-void InspectorUI::buildStringUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildStringUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto textInput = std::make_shared<Axiom::UITextInput>();
-    textInput->setValueGetter([entity, componentId, offset = field.offset]() -> std::string {
-        void* compData = entity.getComponentData(componentId);
-        if (!compData) {
-            return "";
-        }
-        return *reinterpret_cast<std::string*>(static_cast<char*>(compData) + offset);
-    });
-    textInput->setValueSetter([entity, componentId, offset = field.offset](const std::string& newValue) {
-        void* compData = entity.getComponentData(componentId);
-        if (compData) {
-            *reinterpret_cast<std::string*>(static_cast<char*>(compData) + offset) = newValue;
-        }
-    });
+    textInput->setValueGetter([entity, field]() -> std::string { return field.get<std::string>(entity); });
+    textInput->setValueSetter([entity, field](const std::string& newValue) { field.set(entity, newValue); });
     box->addSlot(textInput);
 }
 
-void InspectorUI::buildVec2UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildVec2UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto createAxis = [&](Axiom::Color color, auto getter, auto setter) {
         auto drag = std::make_shared<Axiom::UIScalarField<float>>();
         drag->setValueGetter(getter);
@@ -144,35 +112,15 @@ void InspectorUI::buildVec2UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom
     };
 
     createAxis(
-        Axiom::Color(0.9f, 0.1f, 0.1f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec2*>(static_cast<char*>(compData) + offset)->x();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec2*>(static_cast<char*>(compData) + offset)->x() = v;
-        });
+        Axiom::Color(0.9f, 0.1f, 0.1f), [entity, field]() -> float { return field.get<Math::Vec2>(entity).x(); },
+        componentSetter<Math::Vec2>(entity, field, [](Math::Vec2& vec, float v) { vec.x() = v; }));
 
     createAxis(
-        Axiom::Color(0.1f, 0.9f, 0.1f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec2*>(static_cast<char*>(compData) + offset)->y();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec2*>(static_cast<char*>(compData) + offset)->y() = v;
-        });
+        Axiom::Color(0.1f, 0.9f, 0.1f), [entity, field]() -> float { return field.get<Math::Vec2>(entity).y(); },
+        componentSetter<Math::Vec2>(entity, field, [](Math::Vec2& vec, float v) { vec.y() = v; }));
 }
 
-void InspectorUI::buildVec3UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildVec3UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto createAxis = [&](Axiom::Color color, auto getter, auto setter) {
         auto drag = std::make_shared<Axiom::UIScalarField<float>>();
         drag->setValueGetter(getter);
@@ -182,49 +130,19 @@ void InspectorUI::buildVec3UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom
     };
 
     createAxis(
-        Axiom::Color(0.9f, 0.1f, 0.1f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec3*>(static_cast<char*>(compData) + offset)->x();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec3*>(static_cast<char*>(compData) + offset)->x() = v;
-        });
+        Axiom::Color(0.9f, 0.1f, 0.1f), [entity, field]() -> float { return field.get<Math::Vec3>(entity).x(); },
+        componentSetter<Math::Vec3>(entity, field, [](Math::Vec3& vec, float v) { vec.x() = v; }));
 
     createAxis(
-        Axiom::Color(0.1f, 0.9f, 0.1f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec3*>(static_cast<char*>(compData) + offset)->y();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec3*>(static_cast<char*>(compData) + offset)->y() = v;
-        });
+        Axiom::Color(0.1f, 0.9f, 0.1f), [entity, field]() -> float { return field.get<Math::Vec3>(entity).y(); },
+        componentSetter<Math::Vec3>(entity, field, [](Math::Vec3& vec, float v) { vec.y() = v; }));
 
     createAxis(
-        Axiom::Color(0.1f, 0.1f, 0.9f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec3*>(static_cast<char*>(compData) + offset)->z();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec3*>(static_cast<char*>(compData) + offset)->z() = v;
-        });
+        Axiom::Color(0.1f, 0.1f, 0.9f), [entity, field]() -> float { return field.get<Math::Vec3>(entity).z(); },
+        componentSetter<Math::Vec3>(entity, field, [](Math::Vec3& vec, float v) { vec.z() = v; }));
 }
 
-void InspectorUI::buildVec4UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildVec4UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto createAxis = [&](Axiom::Color color, auto getter, auto setter) {
         auto drag = std::make_shared<Axiom::UIScalarField<float>>();
         drag->setValueGetter(getter);
@@ -234,84 +152,37 @@ void InspectorUI::buildVec4UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom
     };
 
     createAxis(
-        Axiom::Color(0.9f, 0.1f, 0.1f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->x();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->x() = v;
-        });
+        Axiom::Color(0.9f, 0.1f, 0.1f), [entity, field]() -> float { return field.get<Math::Vec4>(entity).x(); },
+        componentSetter<Math::Vec4>(entity, field, [](Math::Vec4& vec, float v) { vec.x() = v; }));
 
     createAxis(
-        Axiom::Color(0.1f, 0.9f, 0.1f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->y();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->y() = v;
-        });
+        Axiom::Color(0.1f, 0.9f, 0.1f), [entity, field]() -> float { return field.get<Math::Vec4>(entity).y(); },
+        componentSetter<Math::Vec4>(entity, field, [](Math::Vec4& vec, float v) { vec.y() = v; }));
 
     createAxis(
-        Axiom::Color(0.1f, 0.1f, 0.9f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->z();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->z() = v;
-        });
+        Axiom::Color(0.1f, 0.1f, 0.9f), [entity, field]() -> float { return field.get<Math::Vec4>(entity).z(); },
+        componentSetter<Math::Vec4>(entity, field, [](Math::Vec4& vec, float v) { vec.z() = v; }));
 
     createAxis(
-        Axiom::Color(0.9f, 0.9f, 0.1f),
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->w();
-        },
-        [entity, componentId, offset = field.offset](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData)
-                reinterpret_cast<Math::Vec4*>(static_cast<char*>(compData) + offset)->w() = v;
-        });
+        Axiom::Color(0.9f, 0.9f, 0.1f), [entity, field]() -> float { return field.get<Math::Vec4>(entity).w(); },
+        componentSetter<Math::Vec4>(entity, field, [](Math::Vec4& vec, float v) { vec.w() = v; }));
 }
 
-void InspectorUI::buildColorUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
-                               const Axiom::UITheme* theme) {
+void InspectorUI::buildColorUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field, const Axiom::UITheme* theme) {
     auto colorPreview = std::make_shared<Axiom::UIButton>();
 
-    void* initialData = entity.getComponentData(componentId);
-    if (initialData) {
-        Axiom::Color initialColor = *reinterpret_cast<Axiom::Color*>(static_cast<char*>(initialData) + field.offset);
-        colorPreview->setNormalColor(initialColor);
-        colorPreview->setHoverColor(initialColor);
-        colorPreview->setActiveColor(initialColor);
-    }
+    Axiom::Color initialColor = field.get<Axiom::Color>(entity);
+    colorPreview->setNormalColor(initialColor);
+    colorPreview->setHoverColor(initialColor);
+    colorPreview->setActiveColor(initialColor);
 
     box->addSlot(colorPreview).setFixedSize({theme->defaultRowHeight, theme->defaultRowHeight}).setHorizontalAlignment(Axiom::UIAlignment::Start);
 
-    auto updatePreview = [colorPreview, entity, componentId, offset = field.offset]() {
-        void* compData = entity.getComponentData(componentId);
-        if (compData) {
-            Axiom::Color c = *reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset);
-            colorPreview->setNormalColor(c);
-            colorPreview->setHoverColor(c);
-            colorPreview->setActiveColor(c);
-        }
+    auto updatePreview = [colorPreview, entity, field]() {
+        Axiom::Color c = field.get<Axiom::Color>(entity);
+        colorPreview->setNormalColor(c);
+        colorPreview->setHoverColor(c);
+        colorPreview->setActiveColor(c);
     };
 
     auto createChannelSlider = [&](auto getter, auto setter) {
@@ -323,76 +194,45 @@ void InspectorUI::buildColorUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axio
         box->addSlot(slider).setHorizontalAlignment(Axiom::UIAlignment::Fill);
     };
 
-    createChannelSlider(
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->r();
-        },
-        [entity, componentId, offset = field.offset, updatePreview](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData) {
-                reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->r() = v;
-                updatePreview();
-            }
-        });
+    createChannelSlider([entity, field]() -> float { return field.get<Axiom::Color>(entity).r(); },
+                        [entity, field, updatePreview](float v) {
+                            auto c = field.get<Axiom::Color>(entity);
+                            c.r() = v;
+                            field.set(entity, c);
+                            updatePreview();
+                        });
 
-    createChannelSlider(
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->g();
-        },
-        [entity, componentId, offset = field.offset, updatePreview](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData) {
-                reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->g() = v;
-                updatePreview();
-            }
-        });
+    createChannelSlider([entity, field]() -> float { return field.get<Axiom::Color>(entity).g(); },
+                        [entity, field, updatePreview](float v) {
+                            auto c = field.get<Axiom::Color>(entity);
+                            c.g() = v;
+                            field.set(entity, c);
+                            updatePreview();
+                        });
 
-    createChannelSlider(
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->b();
-        },
-        [entity, componentId, offset = field.offset, updatePreview](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData) {
-                reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->b() = v;
-                updatePreview();
-            }
-        });
+    createChannelSlider([entity, field]() -> float { return field.get<Axiom::Color>(entity).b(); },
+                        [entity, field, updatePreview](float v) {
+                            auto c = field.get<Axiom::Color>(entity);
+                            c.b() = v;
+                            field.set(entity, c);
+                            updatePreview();
+                        });
 
-    createChannelSlider(
-        [entity, componentId, offset = field.offset]() -> float {
-            void* compData = entity.getComponentData(componentId);
-            if (!compData)
-                return 0.0f;
-            return reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->a();
-        },
-        [entity, componentId, offset = field.offset, updatePreview](float v) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData) {
-                reinterpret_cast<Axiom::Color*>(static_cast<char*>(compData) + offset)->a() = v;
-                updatePreview();
-            }
-        });
+    createChannelSlider([entity, field]() -> float { return field.get<Axiom::Color>(entity).a(); },
+                        [entity, field, updatePreview](float v) {
+                            auto c = field.get<Axiom::Color>(entity);
+                            c.a() = v;
+                            field.set(entity, c);
+                            updatePreview();
+                        });
 }
 
-void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field,
-                                     const Axiom::UITheme* theme, Axiom::Window& window, Axiom::AssetManager& assetManager) {
+void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field, const Axiom::UITheme* theme,
+                                     Axiom::Window& window, Axiom::AssetManager& assetManager) {
     auto slotBox = std::make_shared<Axiom::UIHorizontalBox>();
 
-    auto getAssetName = [&assetManager, entity, componentId, offset = field.offset]() -> std::string {
-        void* compData = entity.getComponentData(componentId);
-        if (!compData)
-            return "None";
-        Axiom::UUID id = *reinterpret_cast<Axiom::UUID*>(static_cast<char*>(compData) + offset);
+    auto getAssetName = [&assetManager, entity, field]() -> std::string {
+        Axiom::UUID id = field.get<Axiom::UUID>(entity);
         if (id.isValid())
             return assetManager.getMetadata(id).name;
         return "None";
@@ -400,7 +240,7 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
 
     auto assetButton = std::make_shared<Axiom::UIButton>();
     assetButton->setText(getAssetName());
-    assetButton->setOnClick([&window, &assetManager, assetButton, field, entity, componentId, offset = field.offset, getAssetName, theme]() {
+    assetButton->setOnClick([&window, &assetManager, assetButton, field, entity, getAssetName, theme]() {
         Axiom::UICanvas* canvas = assetButton->getParentCanvas();
         if (!canvas)
             return;
@@ -414,7 +254,7 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
 
         auto headerBox = std::make_shared<Axiom::UIHorizontalBox>();
 
-        auto titleText = std::make_shared<Axiom::UIText>("Select Asset: " + field.name);
+        auto titleText = std::make_shared<Axiom::UIText>("Select Asset: " + field.getName());
 
         auto closeBtn = std::make_shared<Axiom::UIButton>();
         closeBtn->setText("X");
@@ -428,17 +268,14 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
 
         auto scrollBox = std::make_shared<Axiom::UIScrollBox>();
 
-        std::vector<Axiom::UUID> assetsIds = assetManager.getAssetsByType(field.assetType);
+        std::vector<Axiom::UUID> assetsIds = assetManager.getAssetsByType(field.getAssetType());
         for (const auto& id : assetsIds) {
             std::string assetName = assetManager.getMetadata(id).name;
             auto itemBtn = std::make_shared<Axiom::UIButton>();
             itemBtn->setText(assetName);
-            itemBtn->setOnClick([entity, componentId, offset, id, assetButton, getAssetName, canvas]() {
-                void* componentData = entity.getComponentData(componentId);
-                if (componentData) {
-                    *reinterpret_cast<Axiom::UUID*>(static_cast<char*>(componentData) + offset) = id;
-                    assetButton->setText(getAssetName());
-                }
+            itemBtn->setOnClick([entity, id, field, assetButton, getAssetName, canvas]() {
+                field.set(entity, id);
+                assetButton->setText(getAssetName());
                 canvas->closePopup();
             });
 
@@ -459,12 +296,9 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
     auto clearButton = std::make_shared<Axiom::UIButton>();
     clearButton->setText("X");
     clearButton->setNormalColor(Axiom::Color::red());
-    clearButton->setOnClick([entity, componentId, offset = field.offset, assetButton, getAssetName]() {
-        void* compData = entity.getComponentData(componentId);
-        if (compData) {
-            *reinterpret_cast<Axiom::UUID*>(static_cast<char*>(compData) + offset) = Axiom::UUID();
-            assetButton->setText(getAssetName());
-        }
+    clearButton->setOnClick([entity, field, assetButton, getAssetName]() {
+        field.set(entity, Axiom::UUID());
+        assetButton->setText(getAssetName());
     });
 
     slotBox->addSlot(assetButton).setHorizontalAlignment(Axiom::UIAlignment::Fill).setMargin({0.0f, 0.0f, 4.0f, 0.0f});
@@ -472,24 +306,13 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
     box->addSlot(slotBox).setHorizontalAlignment(Axiom::UIAlignment::Fill);
 }
 
-void InspectorUI::buildEnumUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, uint8_t componentId, const Axiom::FieldInfo& field) {
+void InspectorUI::buildEnumUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto dropdown = std::make_shared<Axiom::UIDropdown>();
-    dropdown->setOptions(field.enumOptions);
+    dropdown->setOptions(field.getEnumOptions());
 
-    dropdown->setOptions(field.enumOptions)
-        .setValueGetter([entity, componentId, offset = field.offset]() -> int {
-            void* compData = entity.getComponentData(componentId);
-            if (compData) {
-                return *reinterpret_cast<int*>(static_cast<char*>(compData) + offset);
-            }
-            return 0;
-        })
-        .setValueSetter([entity, componentId, offset = field.offset](int index) mutable {
-            void* compData = entity.getComponentData(componentId);
-            if (compData) {
-                *reinterpret_cast<int*>(static_cast<char*>(compData) + offset) = index;
-            }
-        });
+    dropdown->setOptions(field.getEnumOptions())
+        .setValueGetter([entity, field]() -> int { return field.get<Axiom::EnumValue>(entity).value; })
+        .setValueSetter([entity, field](int index) { field.set(entity, Axiom::EnumValue{.value = index}); });
 
     box->addSlot(dropdown).setHorizontalAlignment(Axiom::UIAlignment::Fill);
 }

@@ -1,7 +1,9 @@
 #include "Project.h"
 
+#include "Core/Log.h"
 #include "Utils/FileSystem.h"
-#include "Utils/JSONSerializer.h"
+#include "Utils/JSONValue.h"
+#include "Utils/Serializer.h"
 
 #include <filesystem>
 #include <memory>
@@ -16,14 +18,28 @@ std::shared_ptr<Project> Project::load(const std::filesystem::path& projectPath)
     }
 
     std::string projectJsonStr = Axiom::FileSystem::readFileStr(projectPath);
-    Axiom::JSONValue projectRoot = Axiom::JSONSerializer::deserialize(projectJsonStr);
+    auto projectRoot = Axiom::Serializer::deserializeJSON(projectJsonStr);
+
+    if (!projectRoot) {
+        AX_LOG_ERROR("Faile to deserialize project JSON: {}", projectRoot.error());
+        return nullptr;
+    }
 
     std::shared_ptr<Project> project = std::make_shared<Project>();
 
-    Axiom::JSONValue configNode = projectRoot.getChild("Project");
-    project->config.name = configNode.getChild("Name").getString();
-    project->config.startScene = configNode.getChild("StartScene").getString();
-    project->config.assetDir = configNode.getChild("AssetDirectory").getString();
+    if (projectRoot.value()["Project"].is<Axiom::JSONValue::Objects>()) {
+        const Axiom::JSONValue& configValue = projectRoot.value()["Project"];
+        auto nameValue = configValue.find("Name")->text();
+        auto startSceneValue = configValue.find("StartScene")->text();
+        auto assetDirValue = configValue.find("AssetDirectory")->text();
+        if (!nameValue || !startSceneValue || !assetDirValue) {
+            AX_LOG_ERROR("Inavlid JSON for Project");
+            return nullptr;
+        }
+        project->config.name = nameValue.value();
+        project->config.startScene = startSceneValue.value();
+        project->config.assetDir = assetDirValue.value();
+    }
 
     activeProject = project;
     return activeProject;
@@ -47,19 +63,11 @@ void Project::saveActive(const std::filesystem::path& filePath) {
         return;
     }
 
-    Axiom::JSONValue projectRoot;
-    Axiom::JSONValue configNode;
-    Axiom::JSONValue nameNode;
-    nameNode.setString(activeProject->config.name);
-    Axiom::JSONValue startSceneNode;
-    startSceneNode.setString(activeProject->config.startScene);
-    Axiom::JSONValue assetDirNode;
-    assetDirNode.setString(activeProject->config.assetDir);
-    configNode.setChild("Name", nameNode);
-    configNode.setChild("StartScene", startSceneNode);
-    configNode.setChild("AssetDirectory", assetDirNode);
-
-    projectRoot.setChild("Project", configNode);
-
-    Axiom::FileSystem::writeFile(filePath, Axiom::JSONSerializer::serialize(projectRoot));
+    Axiom::JSONValue projectRoot = Axiom::JSONValue::Objects{};
+    Axiom::JSONValue& configNode = projectRoot["Project"];
+    configNode = Axiom::JSONValue::Objects{};
+    configNode["Name"] = activeProject->config.name;
+    configNode["StartScene"] = activeProject->config.startScene;
+    configNode["AssetDirectory"] = activeProject->config.assetDir;
+    Axiom::FileSystem::writeFile(filePath, Axiom::Serializer::serializeJSON(projectRoot));
 }

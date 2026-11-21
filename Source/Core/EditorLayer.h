@@ -1,4 +1,5 @@
 #pragma once
+#include "ECS/Reflection.h"
 #include "EditorCamera.h"
 
 #include <Axiom.h>
@@ -24,7 +25,7 @@ class EditorLayer : public Axiom::Layer {
     void spawnHierarchyContextMenu(Math::Vec2 spawnPos);
     void refreshProfilerPanel();
 
-    void buildAssetPickerPopUp(Axiom::Entity entity, std::type_index compTypeIndex, std::shared_ptr<Axiom::UIButton> assetButton, const Axiom::FieldInfo& field);
+    void buildAssetPickerPopUp(Axiom::Entity entity, std::type_index compTypeIndex, std::shared_ptr<Axiom::UIButton> assetButton, const Axiom::Field& field);
 
   private:
     Math::uVec2 viewportSize{0, 0};

@@ -76,13 +76,22 @@ void ProjectHubLayer::buildUI() {
     for (const auto& project : recentProjects) {
         auto projectBtn = std::make_shared<Axiom::UIButton>();
         projectBtn->setText(project.name);
-        projectBtn->setNormalColor(hubUiContext.theme->accentColor);
+        projectBtn->setTextAlignment(Axiom::UIAlignment::Start);
         projectBtn->setOnClick([this, project]() { openProject(project.path); });
-        projectListPanel->addSlot(projectBtn).setFixedSize({-1.0f, 32.0f}).setVerticalAlignment(Axiom::UIAlignment::Start);
+        projectListPanel->addSlot(projectBtn)
+            .setMargin({0.0f, 0.0f, 0.0f, 4.0f})
+            .setFixedSize({-1.0f, 32.0f})
+            .setVerticalAlignment(Axiom::UIAlignment::Start);
+    }
+
+    if (recentProjects.empty()) {
+        auto emptyText = std::make_shared<Axiom::UIText>("No recent projects yet.");
+        emptyText->setTextColor(hubUiContext.theme->textMuted);
+        projectListPanel->addSlot(emptyText).setMargin(hubUiContext.theme->containerPadding).setVerticalAlignment(Axiom::UIAlignment::Start);
     }
 
     auto browseBtn = std::make_shared<Axiom::UIButton>();
-    browseBtn->setText("Browse files...");
+    browseBtn->setText("Open Project Folder...");
     browseBtn->setNormalColor(hubUiContext.theme->accentColor);
     browseBtn->setOnClick([this]() {
         std::optional<std::filesystem::path> selectedFolder = Axiom::FileDialogs::openFolder("Select a Project Folder");
@@ -90,7 +99,7 @@ void ProjectHubLayer::buildUI() {
             openProject(selectedFolder.value());
         }
     });
-    hubWindow->addSlot(browseBtn).setMargin({0.0f, 40.0f, 0.0f, 0.0f}).setFixedSize({-1.0f, 48.0f}).setVerticalAlignment(Axiom::UIAlignment::Start);
+    hubWindow->addSlot(browseBtn).setMargin({0.0f, 24.0f, 0.0f, 0.0f}).setFixedSize({-1.0f, 40.0f}).setVerticalAlignment(Axiom::UIAlignment::Start);
 }
 
 void ProjectHubLayer::loadRecentProjects() {

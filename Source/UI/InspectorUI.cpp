@@ -34,7 +34,8 @@ std::shared_ptr<Axiom::UIElement> InspectorUI::createFieldUI(Axiom::Entity entit
     }
 
     auto label = std::make_shared<Axiom::UIText>(displayName);
-    horizontalBox->addSlot(label).setFixedSize({120.0f, -1.0f}).setVerticalAlignment(Axiom::UIAlignment::Start);
+    label->setTextColor(theme->textMuted);
+    horizontalBox->addSlot(label).setFixedSize({120.0f, -1.0f}).setVerticalAlignment(Axiom::UIAlignment::Center);
 
     switch (field.getType()) {
     case Axiom::FieldType::Float:
@@ -78,14 +79,14 @@ void InspectorUI::buildFloatUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axio
     auto drag = std::make_shared<Axiom::UIScalarField<float>>();
     drag->setValueGetter([entity, field]() -> float { return field.get<float>(entity); });
     drag->setValueSetter([entity, field](float newValue) { field.set(entity, newValue); });
-    box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+    box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
 }
 
 void InspectorUI::buildIntUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
     auto drag = std::make_shared<Axiom::UIScalarField<int>>();
     drag->setValueGetter([entity, field] -> int { return field.get<int>(entity); });
     drag->setValueSetter([entity, field](int newValue) { field.set(entity, newValue); });
-    box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+    box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
 }
 
 void InspectorUI::buildBoolUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
@@ -99,7 +100,7 @@ void InspectorUI::buildStringUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axi
     auto textInput = std::make_shared<Axiom::UITextInput>();
     textInput->setValueGetter([entity, field]() -> std::string { return field.get<std::string>(entity); });
     textInput->setValueSetter([entity, field](const std::string& newValue) { field.set(entity, newValue); });
-    box->addSlot(textInput);
+    box->addSlot(textInput).setFill(1.0f);
 }
 
 void InspectorUI::buildVec2UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
@@ -108,7 +109,7 @@ void InspectorUI::buildVec2UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom
         drag->setValueGetter(getter);
         drag->setValueSetter(setter);
         drag->setNormalColor(color);
-        box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+        box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
     };
 
     createAxis(
@@ -126,7 +127,7 @@ void InspectorUI::buildVec3UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom
         drag->setValueGetter(getter);
         drag->setValueSetter(setter);
         drag->setNormalColor(color);
-        box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+        box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
     };
 
     createAxis(
@@ -148,7 +149,7 @@ void InspectorUI::buildVec4UI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom
         drag->setValueGetter(getter);
         drag->setValueSetter(setter);
         drag->setNormalColor(color);
-        box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+        box->addSlot(drag).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
     };
 
     createAxis(
@@ -191,7 +192,7 @@ void InspectorUI::buildColorUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axio
         slider->setValueSetter(setter);
         slider->setNormalColor(Axiom::Color(0.5f, 0.5f, 0.5f));
         slider->setLimits(0.0f, 1.0f);
-        box->addSlot(slider).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+        box->addSlot(slider).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
     };
 
     createChannelSlider([entity, field]() -> float { return field.get<Axiom::Color>(entity).r(); },
@@ -240,8 +241,11 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
 
     auto assetButton = std::make_shared<Axiom::UIButton>();
     assetButton->setText(getAssetName());
-    assetButton->setOnClick([&window, &assetManager, assetButton, field, entity, getAssetName, theme]() {
-        Axiom::UICanvas* canvas = assetButton->getParentCanvas();
+    assetButton->setOnClick([&window, &assetManager, self = assetButton->weak_from_this(), field, entity, getAssetName, theme]() {
+        std::shared_ptr<Axiom::UIElement> button = self.lock();
+        if (!button)
+            return;
+        Axiom::UICanvas* canvas = button->getParentCanvas();
         if (!canvas)
             return;
 
@@ -273,9 +277,11 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
             std::string assetName = assetManager.getMetadata(id).name;
             auto itemBtn = std::make_shared<Axiom::UIButton>();
             itemBtn->setText(assetName);
-            itemBtn->setOnClick([entity, id, field, assetButton, getAssetName, canvas]() {
+            itemBtn->setOnClick([entity, id, field, self, getAssetName, canvas]() {
                 field.set(entity, id);
-                assetButton->setText(getAssetName());
+                if (auto button = std::static_pointer_cast<Axiom::UIButton>(self.lock())) {
+                    button->setText(getAssetName());
+                }
                 canvas->closePopup();
             });
 
@@ -301,9 +307,9 @@ void InspectorUI::buildAssetHandleUI(std::shared_ptr<Axiom::UIHorizontalBox> box
         assetButton->setText(getAssetName());
     });
 
-    slotBox->addSlot(assetButton).setHorizontalAlignment(Axiom::UIAlignment::Fill).setMargin({0.0f, 0.0f, 4.0f, 0.0f});
+    slotBox->addSlot(assetButton).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f).setMargin({0.0f, 0.0f, 4.0f, 0.0f});
     slotBox->addSlot(clearButton).setFixedSize({theme->defaultRowHeight, theme->defaultRowHeight});
-    box->addSlot(slotBox).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+    box->addSlot(slotBox).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
 }
 
 void InspectorUI::buildEnumUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom::Entity entity, const Axiom::Field& field) {
@@ -314,5 +320,5 @@ void InspectorUI::buildEnumUI(std::shared_ptr<Axiom::UIHorizontalBox> box, Axiom
         .setValueGetter([entity, field]() -> int { return field.get<Axiom::EnumValue>(entity).value; })
         .setValueSetter([entity, field](int index) { field.set(entity, Axiom::EnumValue{.value = index}); });
 
-    box->addSlot(dropdown).setHorizontalAlignment(Axiom::UIAlignment::Fill);
+    box->addSlot(dropdown).setHorizontalAlignment(Axiom::UIAlignment::Fill).setFill(1.0f);
 }

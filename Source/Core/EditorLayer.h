@@ -25,6 +25,10 @@ class EditorLayer : public Axiom::Layer {
     void spawnHierarchyContextMenu(Math::Vec2 spawnPos);
     void refreshProfilerPanel();
 
+    void createEmptyEntity();
+    void deleteEntity(Axiom::Entity entity);
+    void selectEntity(Axiom::Entity entity);
+
     void buildAssetPickerPopUp(Axiom::Entity entity, std::type_index compTypeIndex, std::shared_ptr<Axiom::UIButton> assetButton, const Axiom::Field& field);
 
   private:

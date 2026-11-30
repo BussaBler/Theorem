@@ -2,13 +2,16 @@
 
 #include "ECS/Components/TagComponent.h"
 #include "Math/Color.h"
+#include "Math/Vec.h"
 #include "Project.h"
+#include "Renderer/Viewport.h"
 #include "UI/InspectorUI.h"
 #include "UI/UICollapsableGroup.h"
 #include "UI/UIHorizontalBox.h"
 #include "UI/UIPanel.h"
 #include "UI/UISlot.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -106,7 +109,7 @@ void EditorLayer::onAttach() {
 
     viewportImage = std::make_shared<Axiom::UIImage>();
     viewportImage->setId("Viewport");
-    viewportImage->setPreserveAspect(true);
+    viewportImage->setPreserveAspect(false);
     viewportPanel->addSlot(viewportImage).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
 
     auto rightPanel = std::make_shared<Axiom::UIPanel>();
@@ -138,38 +141,10 @@ void EditorLayer::onAttach() {
         context().assetManager->importAsset("Redstone Block", "project://Assets/Textures/redstone_block.png", Axiom::AssetType::Texture);
     textureAsset = context().assetManager->getAsset<Axiom::TextureAsset>(textureHandle);
 
-    Axiom::Texture::CreateInfo createInfo = {
-        .width = 1920,
-        .height = 1080,
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .format = Axiom::Format::B8G8R8A8Unorm,
-        .usage = Axiom::TextureUsage::ColorAttachment | Axiom::TextureUsage::Sampled,
-        .aspect = Axiom::TextureAspect::Color,
-        .memoryUsage = Axiom::MemoryUsage::GPUOnly,
-    };
-    Axiom::Texture::CreateInfo depthCreateInfo = {
-        .width = 1920,
-        .height = 1080,
-        .mipLevels = 1,
-        .arrayLayers = 1,
-        .format = Axiom::Format::D32sFloat,
-        .usage = Axiom::TextureUsage::DepthStencilAttachment,
-        .aspect = Axiom::TextureAspect::Depth,
-        .memoryUsage = Axiom::MemoryUsage::GPUOnly,
-    };
-    uint32_t frameCount = context().rhi->getFrameCount();
-
-    sceneTextures.resize(frameCount);
-    depthTextures.resize(frameCount);
-
-    for (uint32_t i = 0; i < frameCount; ++i) {
-        sceneTextures[i] = context().rhi->createTexture(createInfo);
-        depthTextures[i] = context().rhi->createTexture(depthCreateInfo);
-    }
+    sceneViewport = std::make_unique<Axiom::Viewport>(*context().rhi, Math::uVec2(1920, 1080));
 
     editorCamera = std::make_unique<EditorCamera>(Math::Vec3(0.0f, 5.0f, 10.0f), -25.0f);
-    editorCamera->setPerspective(45.0f, static_cast<float>(1920) / static_cast<float>(1080), 0.1f, 3000.0f);
+    editorCamera->setPerspective(45.0f, sceneViewport->getAspectRatio(), 0.1f, 3000.0f);
 
     refreshHierarchyPanel();
     refreshInspectorPanel();
@@ -186,11 +161,11 @@ void EditorLayer::onDetach() {
     AX_LOG_INFO("EditorLayer detached");
 }
 
-void EditorLayer::onUpdate() {
-    editorCamera->onUpdate(0.125f);
-    scene->onUpdate(0.125f);
-    float winWidth = context().window->getWidth();
-    float winHeight = context().window->getHeight();
+void EditorLayer::onUpdate(float deltaTime) {
+    editorCamera->onUpdate(deltaTime);
+    scene->onUpdate(deltaTime);
+    const float winWidth = context().window->getWidth();
+    const float winHeight = context().window->getHeight();
     if (shouldRefreshHierarchy) {
         refreshHierarchyPanel();
         shouldRefreshHierarchy = false;
@@ -201,6 +176,19 @@ void EditorLayer::onUpdate() {
     }
     refreshProfilerPanel();
     uiRoot->updateLayout(mainUiContext, Math::Vec2(0, 0), Math::Vec2(winWidth, winHeight));
+
+    const float dpiScale = context().window->getWindowDPI() / 96.0f;
+    const Math::Vec2 panelSize = viewportImage->getArrangedSize() * dpiScale;
+    const Math::uVec2 targetSize(static_cast<uint32_t>(std::round(panelSize.x())), static_cast<uint32_t>(std::round(panelSize.y())));
+
+    if (targetSize.x() > 0 && targetSize.y() > 0 && targetSize != sceneViewport->getSize()) {
+        sceneViewport->resize(targetSize);
+        editorCamera->setPerspective(45.0f, sceneViewport->getAspectRatio(), 0.01, 3000.0f);
+        AX_LOG_INFO("viewport rect pos={} size={} window={}x{}", viewportImage->getArrangedPosition(), viewportImage->getArrangedSize(),
+                    context().window->getWidth(), context().window->getHeight());
+    }
+    sceneViewport->beginFrame();
+    viewportImage->setTexture(sceneViewport->getColorTarget(context().rhi->getCurrentFrameIndex()));
 }
 
 void EditorLayer::onUIRender() {
@@ -255,16 +243,14 @@ void EditorLayer::onEvent(Axiom::Event& event) {
 }
 
 void EditorLayer::onRender() {
-    uint32_t currentFrameIndex = context().rhi->getCurrentFrameIndex();
-    std::shared_ptr<Axiom::Texture> renderTarget = sceneTextures[currentFrameIndex];
-    std::shared_ptr<Axiom::Texture> depthTexture = depthTextures[currentFrameIndex];
+    const uint32_t currentFrameIndex = context().rhi->getCurrentFrameIndex();
 
     Axiom::RenderContext renderContext = {.targetScene = scene.get(),
                                           .viewMatrix = editorCamera->getView(),
                                           .projectionMatrix = editorCamera->getProjection(),
                                           .cameraPosition = editorCamera->getPosition(),
-                                          .renderTarget = renderTarget.get(),
-                                          .depthTarget = depthTexture.get(),
+                                          .renderTarget = sceneViewport->getColorTarget(currentFrameIndex),
+                                          .depthTarget = sceneViewport->getDepthTarget(currentFrameIndex),
                                           .shouldDrawSkybox = true,
                                           .shouldDrawGizmos = false,
                                           .shouldDrawWorldGrid = true};
@@ -276,7 +262,7 @@ void EditorLayer::onRender() {
 
     context().sceneRenderer->submitView(renderContext);
 
-    viewportImage->setTexture(renderTarget);
+    viewportImage->setTexture(sceneViewport->getColorTarget(currentFrameIndex));
 }
 
 void EditorLayer::refreshHierarchyPanel() {
@@ -397,7 +383,7 @@ void EditorLayer::refreshInspectorPanel() {
         nameInput->setValueGetter([capturedEntity]() { return capturedEntity.getComponent<Axiom::TagComponent>().tag; });
         nameInput->setValueSetter([this, capturedEntity](const std::string& v) mutable {
             capturedEntity.getComponent<Axiom::TagComponent>().tag = v;
-            uint32_t id = capturedEntity.getId();
+            uint32_t id = capturedEntity.getHandle();
             if (hierarchyButtons.find(id) != hierarchyButtons.end()) {
                 hierarchyButtons[id]->setText(v);
             }

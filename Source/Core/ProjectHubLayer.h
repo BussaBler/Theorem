@@ -25,7 +25,7 @@ class ProjectHubLayer : public Axiom::Layer {
 
     void onAttach() override;
     void onDetach() override;
-    void onUpdate() override;
+    void onUpdate(float deltaTime) override;
     void onUIRender() override;
     void onEvent(Axiom::Event& event) override;
     void onRender() override;

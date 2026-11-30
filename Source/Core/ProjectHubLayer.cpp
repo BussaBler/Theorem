@@ -27,7 +27,7 @@ void ProjectHubLayer::onDetach() {
     AX_LOG_INFO("Project Hub Layer Detached");
 }
 
-void ProjectHubLayer::onUpdate() {
+void ProjectHubLayer::onUpdate(float deltaTime) {
     float winWidth = context().window->getWidth();
     float winHeight = context().window->getHeight();
     uiRoot->updateLayout(hubUiContext, Math::Vec2::zero(), Math::Vec2(winWidth, winHeight));
@@ -78,10 +78,7 @@ void ProjectHubLayer::buildUI() {
         projectBtn->setText(project.name);
         projectBtn->setTextAlignment(Axiom::UIAlignment::Start);
         projectBtn->setOnClick([this, project]() { openProject(project.path); });
-        projectListPanel->addSlot(projectBtn)
-            .setMargin({0.0f, 0.0f, 0.0f, 4.0f})
-            .setFixedSize({-1.0f, 32.0f})
-            .setVerticalAlignment(Axiom::UIAlignment::Start);
+        projectListPanel->addSlot(projectBtn).setMargin({0.0f, 0.0f, 0.0f, 4.0f}).setFixedSize({-1.0f, 32.0f}).setVerticalAlignment(Axiom::UIAlignment::Start);
     }
 
     if (recentProjects.empty()) {

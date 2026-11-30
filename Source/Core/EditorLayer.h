@@ -14,7 +14,7 @@ class EditorLayer : public Axiom::Layer {
 
     void onAttach() override;
     void onDetach() override;
-    void onUpdate() override;
+    void onUpdate(float deltaTime) override;
     void onUIRender() override;
     void onEvent(Axiom::Event& event) override;
     void onRender() override;
@@ -35,8 +35,7 @@ class EditorLayer : public Axiom::Layer {
     Math::uVec2 viewportSize{0, 0};
     std::shared_ptr<Axiom::TextureAsset> textureAsset;
     std::shared_ptr<Axiom::Scene> scene;
-    std::vector<std::shared_ptr<Axiom::Texture>> sceneTextures;
-    std::vector<std::shared_ptr<Axiom::Texture>> depthTextures;
+    std::unique_ptr<Axiom::Viewport> sceneViewport;
     std::unique_ptr<EditorCamera> editorCamera;
 
     Axiom::UIContext mainUiContext;

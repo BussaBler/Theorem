@@ -1,6 +1,7 @@
 #pragma once
 #include "ECS/Reflection.h"
 #include "EditorCamera.h"
+#include "UI/AssetBrowser.h"
 
 #include <Axiom.h>
 #include <cstdint>
@@ -37,6 +38,7 @@ class EditorLayer : public Axiom::Layer {
     std::shared_ptr<Axiom::Scene> scene;
     std::unique_ptr<Axiom::Viewport> sceneViewport;
     std::unique_ptr<EditorCamera> editorCamera;
+    std::unique_ptr<AssetBrowser> assetBrowser;
 
     Axiom::UIContext mainUiContext;
     std::shared_ptr<Axiom::UICanvas> uiRoot;

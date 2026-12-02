@@ -10,6 +10,7 @@
 #include "UI/UIHorizontalBox.h"
 #include "UI/UIPanel.h"
 #include "UI/UISlot.h"
+#include "UI/UISplitView.h"
 
 #include <cmath>
 #include <cstddef>
@@ -73,19 +74,10 @@ void EditorLayer::onAttach() {
     rootBackGround->setBackgroundColor(mainUiContext.theme->windowBackgroundColor);
     uiRoot->addSlot(rootBackGround);
 
-    auto mainLayout = std::make_shared<Axiom::UIHorizontalBox>();
-    mainLayout->setId("MainHBox");
-    mainLayout->setPadding(mainUiContext.theme->containerPadding);
-    rootBackGround->addSlot(mainLayout);
-
     leftPanel = std::make_shared<Axiom::UIPanel>();
     leftPanel->setId("LeftPanel");
     leftPanel->setBackgroundColor(mainUiContext.theme->panelBackgroundColor);
     leftPanel->setPadding(mainUiContext.theme->containerPadding);
-    mainLayout->addSlot(leftPanel)
-        .setMargin({0.0f, 0.0f, mainUiContext.theme->containerPadding.right, 0.0f})
-        .setFixedSize({SIDE_PANEL_WIDTH, -1.0f})
-        .setHorizontalAlignment(Axiom::UIAlignment::Start);
 
     auto leftVBox = std::make_shared<Axiom::UIVerticalBox>();
     leftPanel->addSlot(leftVBox).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
@@ -101,29 +93,38 @@ void EditorLayer::onAttach() {
     auto viewportPanel = std::make_shared<Axiom::UIPanel>();
     viewportPanel->setId("ViewportPanel");
     viewportPanel->setBackgroundColor(mainUiContext.theme->windowBackgroundColor);
-    mainLayout->addSlot(viewportPanel)
-        .setMargin({0.0f, 0.0f, 0.0f, 0.0f})
-        .setHorizontalAlignment(Axiom::UIAlignment::Fill)
-        .setFill(1.0f)
-        .setVerticalAlignment(Axiom::UIAlignment::Fill);
 
     viewportImage = std::make_shared<Axiom::UIImage>();
     viewportImage->setId("Viewport");
     viewportImage->setPreserveAspect(false);
     viewportPanel->addSlot(viewportImage).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
 
+    auto assetBrowserPanel = std::make_shared<Axiom::UIPanel>();
+    assetBrowserPanel->setId("AssetBrowserPanel");
+    assetBrowserPanel->setBackgroundColor(mainUiContext.theme->panelBackgroundColor);
+    assetBrowserPanel->setPadding(mainUiContext.theme->containerPadding);
+    assetBrowser = std::make_unique<AssetBrowser>(*context().assetManager, *mainUiContext.theme);
+    assetBrowserPanel->addSlot(assetBrowser->getRoot()).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
+
     auto rightPanel = std::make_shared<Axiom::UIPanel>();
     rightPanel->setId("RightPanel");
     rightPanel->setBackgroundColor(mainUiContext.theme->panelBackgroundColor);
     rightPanel->setPadding(mainUiContext.theme->containerPadding);
-    mainLayout->addSlot(rightPanel)
-        .setMargin({mainUiContext.theme->containerPadding.left, 0.0f, 0.0f, 0.0f})
-        .setFixedSize({SIDE_PANEL_WIDTH, -1.0f})
-        .setHorizontalAlignment(Axiom::UIAlignment::End);
 
     inspectorPanel = std::make_shared<Axiom::UIVerticalBox>();
     inspectorPanel->setId("InspectorPanel");
     rightPanel->addSlot(inspectorPanel).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
+
+    auto centerSplit = std::make_shared<Axiom::UISplitView>(Axiom::SplitDirection::Vertical);
+    centerSplit->setFirst(viewportPanel).setSecond(assetBrowserPanel).setFixedPane(1, 220.0f).setMinSizes(200.0f, 100.0f);
+
+    auto rightSplit = std::make_shared<Axiom::UISplitView>(Axiom::SplitDirection::Horizontal);
+    rightSplit->setFirst(centerSplit).setSecond(rightPanel).setFixedPane(1, 320.0f).setMinSizes(300.0f, 200.0f);
+
+    auto rootSplit = std::make_shared<Axiom::UISplitView>(Axiom::SplitDirection::Horizontal);
+    rootSplit->setFirst(leftPanel).setSecond(rightSplit).setFixedPane(0, 320.0f).setMinSizes(200.0f, 300.0f);
+
+    rootBackGround->addSlot(rootSplit);
 
     scene = std::make_shared<Axiom::Scene>(*context().componentRegistry);
     Axiom::SceneSerializer sceneSerializer(scene.get());
@@ -175,7 +176,9 @@ void EditorLayer::onUpdate(float deltaTime) {
         shouldRefreshInspector = false;
     }
     refreshProfilerPanel();
+    assetBrowser->update();
     uiRoot->updateLayout(mainUiContext, Math::Vec2(0, 0), Math::Vec2(winWidth, winHeight));
+    context().window->setCursor(uiRoot->getRequestedCursor());
 
     const float dpiScale = context().window->getWindowDPI() / 96.0f;
     const Math::Vec2 panelSize = viewportImage->getArrangedSize() * dpiScale;
@@ -184,8 +187,6 @@ void EditorLayer::onUpdate(float deltaTime) {
     if (targetSize.x() > 0 && targetSize.y() > 0 && targetSize != sceneViewport->getSize()) {
         sceneViewport->resize(targetSize);
         editorCamera->setPerspective(45.0f, sceneViewport->getAspectRatio(), 0.01, 3000.0f);
-        AX_LOG_INFO("viewport rect pos={} size={} window={}x{}", viewportImage->getArrangedPosition(), viewportImage->getArrangedSize(),
-                    context().window->getWidth(), context().window->getHeight());
     }
     sceneViewport->beginFrame();
     viewportImage->setTexture(sceneViewport->getColorTarget(context().rhi->getCurrentFrameIndex()));

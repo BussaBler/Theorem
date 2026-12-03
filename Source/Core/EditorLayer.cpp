@@ -1,6 +1,7 @@
 #include "EditorLayer.h"
 
 #include "ECS/Components/TagComponent.h"
+#include "Math/AxMath.h"
 #include "Math/Color.h"
 #include "Math/Vec.h"
 #include "Project.h"
@@ -145,7 +146,7 @@ void EditorLayer::onAttach() {
     sceneViewport = std::make_unique<Axiom::Viewport>(*context().rhi, Math::uVec2(1920, 1080));
 
     editorCamera = std::make_unique<EditorCamera>(Math::Vec3(0.0f, 5.0f, 10.0f), -25.0f);
-    editorCamera->setPerspective(45.0f, sceneViewport->getAspectRatio(), 0.1f, 3000.0f);
+    editorCamera->setPerspective(Math::toRadians(45.0f), sceneViewport->getAspectRatio(), 0.1f, 3000.0f);
 
     refreshHierarchyPanel();
     refreshInspectorPanel();
@@ -186,7 +187,7 @@ void EditorLayer::onUpdate(float deltaTime) {
 
     if (targetSize.x() > 0 && targetSize.y() > 0 && targetSize != sceneViewport->getSize()) {
         sceneViewport->resize(targetSize);
-        editorCamera->setPerspective(45.0f, sceneViewport->getAspectRatio(), 0.01, 3000.0f);
+        editorCamera->setPerspective(Math::toRadians(45.0f), sceneViewport->getAspectRatio(), 0.1f, 3000.0f);
     }
     sceneViewport->beginFrame();
     viewportImage->setTexture(sceneViewport->getColorTarget(context().rhi->getCurrentFrameIndex()));

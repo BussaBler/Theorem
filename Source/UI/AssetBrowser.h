@@ -2,6 +2,7 @@
 
 #include "Asset/AssetManager.h"
 #include "Asset/TextureAsset.h"
+#include "Asset/UUID.h"
 #include "UI/UIElement.h"
 #include "UI/UIHorizontalBox.h"
 #include "UI/UIScrollBox.h"
@@ -21,13 +22,15 @@ class AssetBrowserItem : public Axiom::UIElement {
   public:
     enum class Kind { Folder, Texture, Mesh, Shader, Data, Other };
 
-    AssetBrowserItem(std::string name, std::string extension, Kind kind, std::shared_ptr<Axiom::TextureAsset> thumbnail);
+    AssetBrowserItem(std::string name, std::string extension, Kind kind, Axiom::UUID uuid, std::shared_ptr<Axiom::TextureAsset> thumbnail);
 
     Math::Vec2 measure(const Axiom::UIContext& context) override;
     void onRender(const Axiom::UIContext& context, const Math::Rect& scissorRect) override;
     bool onMouseDown(const Axiom::MouseButtonPressedEvent& event) override;
     bool onMouseUp(const Axiom::MouseButtonReleasedEvent& event) override;
     bool onDoubleClick(const Axiom::MouseButtonPressedEvent& event) override;
+
+    std::optional<DragPayload> beginDrag() override;
 
     void setSelected(bool selected) { isSelected = selected; }
     void setOnClick(std::function<void()> callback) { onClick = std::move(callback); }
@@ -43,6 +46,7 @@ class AssetBrowserItem : public Axiom::UIElement {
     std::string name;
     std::string extensionLabel;
     Kind kind;
+    Axiom::UUID uuid;
     std::shared_ptr<Axiom::TextureAsset> thumbnail;
 
     bool isSelected = false;

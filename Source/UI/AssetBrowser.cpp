@@ -2,10 +2,13 @@
 
 #include "Asset/AssetManager.h"
 #include "Asset/TextureAsset.h"
+#include "Asset/UUID.h"
 #include "Core/Log.h"
 #include "Event/KeyCodes.h"
 #include "Event/MouseEvent.h"
+#include "Renderer/Texture.h"
 #include "UI/UIButton.h"
+#include "UI/UIElement.h"
 #include "UI/UIPanel.h"
 #include "UI/UISlot.h"
 #include "UI/UIText.h"
@@ -14,6 +17,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <unordered_map>
 
 namespace {
@@ -30,8 +34,8 @@ namespace {
     }
 } // namespace
 
-AssetBrowserItem::AssetBrowserItem(std::string name, std::string extension, Kind kind, std::shared_ptr<Axiom::TextureAsset> thumbnail)
-    : name(std::move(name)), kind(kind), thumbnail(std::move(thumbnail)) {
+AssetBrowserItem::AssetBrowserItem(std::string name, std::string extension, Kind kind, Axiom::UUID uuid, std::shared_ptr<Axiom::TextureAsset> thumbnail)
+    : name(std::move(name)), kind(kind), uuid(uuid), thumbnail(std::move(thumbnail)) {
     extensionLabel = toUpper(extension.empty() ? std::string("FILE") : extension.substr(extension.front() == '.' ? 1 : 0, 4));
 }
 
@@ -133,6 +137,14 @@ bool AssetBrowserItem::onDoubleClick(const Axiom::MouseButtonPressedEvent& event
         onOpen();
     }
     return true;
+}
+
+std::optional<Axiom::UIElement::DragPayload> AssetBrowserItem::beginDrag() {
+    if (kind == Kind::Folder || !uuid.isValid()) {
+        return std::nullopt;
+    }
+    Axiom::Texture* icon = thumbnail ? thumbnail->getTexture() : nullptr;
+    return DragPayload{.type = DragPayloadType::Asset, .label = name, .data = uuid, .icon = icon};
 }
 
 AssetBrowser::AssetBrowser(Axiom::AssetManager& assetManager, const Axiom::UITheme& theme, std::filesystem::path rootPath)
@@ -256,8 +268,9 @@ void AssetBrowser::rebuildGrid() {
             thumbnail = assetManager.getAsset<Axiom::TextureAsset>(assetManager.getUUID(entryPath));
         }
 
+        const Axiom::UUID uuid = assetManager.getUUID(entryPath);
         const std::string displayName = entry.isDirectory ? entry.name : entryPath.stem().string();
-        auto item = std::make_shared<AssetBrowserItem>(displayName, entry.extension, kind, thumbnail);
+        auto item = std::make_shared<AssetBrowserItem>(displayName, entry.extension, kind, uuid, thumbnail);
 
         AssetBrowserItem* rawItem = item.get();
         item->setOnClick([this, rawItem, entryPath]() {

@@ -8,6 +8,7 @@
 #include <Axiom.h>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 
 class EditorLayer : public Axiom::Layer {
@@ -31,6 +32,7 @@ class EditorLayer : public Axiom::Layer {
     void createEmptyEntity();
     void deleteEntity(Axiom::Entity entity);
     void selectEntity(Axiom::Entity entity);
+    void updateGizmoHover();
 
     void buildAssetPickerPopUp(Axiom::Entity entity, std::type_index compTypeIndex, std::shared_ptr<Axiom::UIButton> assetButton, const Axiom::Field& field);
 
@@ -57,4 +59,6 @@ class EditorLayer : public Axiom::Layer {
 
     Axiom::Entity selectedEntity = Axiom::Entity();
     std::unique_ptr<TransformGizmo> transformGizmo;
+    std::optional<Math::Vec2> lastHoverUv;
+    bool draggingGizmo = false;
 };

@@ -106,11 +106,41 @@ void EditorLayer::onAttach() {
     viewportImage->setPreserveAspect(false);
     viewportImage->setOnClick([this](Math::Vec2 uv, Axiom::KeyCode button) {
         Math::Ray ray = editorCamera->screenPointToRay(uv);
+        if (transformGizmo->hitTest(*editorCamera, ray, uv, viewportImage->getArrangedSize()) != Handle::None) {
+            return;
+        }
         std::optional<Axiom::RaycastHit> hit = Axiom::Picking::raycast(*scene, *context().assetManager, ray);
         if (hit) {
             selectEntity(scene->getEntity(hit->entityId));
         } else {
             selectEntity({});
+        }
+    });
+    viewportImage->setOnHover([this](Math::Vec2 uv) {
+        lastHoverUv = uv;
+        updateGizmoHover();
+    });
+    viewportImage->setOnLeave([this]() {
+        lastHoverUv.reset();
+        transformGizmo->clearHover();
+    });
+    viewportImage->setOnPress([this](Math::Vec2 uv, Axiom::KeyCode button) {
+        if (button == Axiom::KeyCode::LeftButton) {
+            Math::Ray ray = editorCamera->screenPointToRay(uv);
+            draggingGizmo = transformGizmo->beginDrag(ray);
+        }
+    });
+    viewportImage->setOnDrag([this](Math::Vec2 uv) {
+        if (draggingGizmo) {
+            Math::Ray ray = editorCamera->screenPointToRay(uv);
+            transformGizmo->drag(ray);
+        }
+    });
+    viewportImage->setOnRelease([this](Math::Vec2 uv, Axiom::KeyCode button) {
+        if (button == Axiom::KeyCode::LeftButton && draggingGizmo) {
+            transformGizmo->endDrag();
+            draggingGizmo = false;
+            shouldRefreshInspector = true;
         }
     });
     viewportPanel->addSlot(viewportImage).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
@@ -183,6 +213,7 @@ void EditorLayer::onDetach() {
 void EditorLayer::onUpdate(float deltaTime) {
     editorCamera->onUpdate(deltaTime);
     scene->onUpdate(deltaTime);
+    updateGizmoHover();
     const float winWidth = context().window->getWidth();
     const float winHeight = context().window->getHeight();
     if (shouldRefreshHierarchy) {
@@ -341,6 +372,14 @@ void EditorLayer::refreshHierarchyPanel() {
     }
 }
 
+void EditorLayer::updateGizmoHover() {
+    if (!lastHoverUv) {
+        return;
+    }
+    const Math::Ray ray = editorCamera->screenPointToRay(*lastHoverUv);
+    transformGizmo->updateHover(*editorCamera, ray, *lastHoverUv, viewportImage->getArrangedSize());
+}
+
 void EditorLayer::selectEntity(Axiom::Entity entity) {
     if (selectedEntity == entity) {
         return;
@@ -357,6 +396,7 @@ void EditorLayer::createEmptyEntity() {
     selectedEntity = newEntity;
     shouldRefreshHierarchy = true;
     shouldRefreshInspector = true;
+    transformGizmo->setTarget(newEntity);
 }
 
 void EditorLayer::deleteEntity(Axiom::Entity entity) {
@@ -366,6 +406,7 @@ void EditorLayer::deleteEntity(Axiom::Entity entity) {
     if (selectedEntity == entity) {
         selectedEntity = {};
         shouldRefreshInspector = true;
+        transformGizmo->setTarget({});
     }
     scene->deleteEntity(entity);
     shouldRefreshHierarchy = true;

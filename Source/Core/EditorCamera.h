@@ -19,8 +19,6 @@ class EditorCamera : public Axiom::Camera {
     void updateView();
 
   private:
-    Math::Mat4 view = Math::Mat4::identity();
-    Math::Vec3 position = Math::Vec3::zero();
     Math::Vec3 forward = Math::Vec3(0.0f, 0.0f, -1.0f);
     Math::Vec3 up = Math::Vec3(0.0f, 1.0f, 0.0f);
     Math::Vec3 right = Math::Vec3(1.0f, 0.0f, 0.0f);

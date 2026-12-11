@@ -1,23 +1,29 @@
 #include "EditorLayer.h"
 
+#include "Core/Log.h"
 #include "ECS/Components/TagComponent.h"
+#include "Event/KeyCodes.h"
 #include "Math/AxMath.h"
 #include "Math/Color.h"
+#include "Math/Ray.h"
 #include "Math/Vec.h"
 #include "Project.h"
 #include "Renderer/Viewport.h"
+#include "Tools/TransformGizmo.h"
 #include "UI/InspectorUI.h"
 #include "UI/UICollapsableGroup.h"
 #include "UI/UIHorizontalBox.h"
 #include "UI/UIPanel.h"
 #include "UI/UISlot.h"
 #include "UI/UISplitView.h"
+#include "UI/UIViewport.h"
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <ratio>
 
 namespace {
@@ -95,9 +101,18 @@ void EditorLayer::onAttach() {
     viewportPanel->setId("ViewportPanel");
     viewportPanel->setBackgroundColor(mainUiContext.theme->windowBackgroundColor);
 
-    viewportImage = std::make_shared<Axiom::UIImage>();
+    viewportImage = std::make_shared<Axiom::UIViewport>();
     viewportImage->setId("Viewport");
     viewportImage->setPreserveAspect(false);
+    viewportImage->setOnClick([this](Math::Vec2 uv, Axiom::KeyCode button) {
+        Math::Ray ray = editorCamera->screenPointToRay(uv);
+        std::optional<Axiom::RaycastHit> hit = Axiom::Picking::raycast(*scene, *context().assetManager, ray);
+        if (hit) {
+            selectEntity(scene->getEntity(hit->entityId));
+        } else {
+            selectEntity({});
+        }
+    });
     viewportPanel->addSlot(viewportImage).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
 
     auto assetBrowserPanel = std::make_shared<Axiom::UIPanel>();
@@ -150,6 +165,8 @@ void EditorLayer::onAttach() {
 
     refreshHierarchyPanel();
     refreshInspectorPanel();
+
+    transformGizmo = std::make_unique<TransformGizmo>();
 }
 
 void EditorLayer::onDetach() {
@@ -254,12 +271,12 @@ void EditorLayer::onRender() {
                                           .renderTarget = sceneViewport->getColorTarget(currentFrameIndex),
                                           .depthTarget = sceneViewport->getDepthTarget(currentFrameIndex),
                                           .shouldDrawSkybox = true,
-                                          .shouldDrawGizmos = false,
+                                          .shouldDrawDebug = false,
                                           .shouldDrawWorldGrid = true};
 
     if (selectedEntity && selectedEntity.hasComponent<Axiom::TransformComponent>()) {
-        renderContext.shouldDrawGizmos = true;
-        renderContext.gizmosPosition = selectedEntity.getComponent<Axiom::TransformComponent>().position;
+        renderContext.shouldDrawDebug = true;
+        transformGizmo->draw(context().sceneRenderer->getDebugRenderer(), *editorCamera);
     }
 
     context().sceneRenderer->submitView(renderContext);
@@ -331,6 +348,7 @@ void EditorLayer::selectEntity(Axiom::Entity entity) {
     selectedEntity = entity;
     shouldRefreshHierarchy = true;
     shouldRefreshInspector = true;
+    transformGizmo->setTarget(entity);
 }
 
 void EditorLayer::createEmptyEntity() {

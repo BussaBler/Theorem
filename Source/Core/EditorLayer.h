@@ -1,7 +1,9 @@
 #pragma once
 #include "ECS/Reflection.h"
 #include "EditorCamera.h"
+#include "Tools/TransformGizmo.h"
 #include "UI/AssetBrowser.h"
+#include "UI/UIViewport.h"
 
 #include <Axiom.h>
 #include <cstdint>
@@ -42,7 +44,7 @@ class EditorLayer : public Axiom::Layer {
 
     Axiom::UIContext mainUiContext;
     std::shared_ptr<Axiom::UICanvas> uiRoot;
-    std::shared_ptr<Axiom::UIImage> viewportImage;
+    std::shared_ptr<Axiom::UIViewport> viewportImage;
     std::shared_ptr<Axiom::UIPanel> leftPanel;
     std::shared_ptr<Axiom::UIVerticalBox> hierarchyPanel;
     std::unordered_map<uint32_t, std::shared_ptr<Axiom::UIButton>> hierarchyButtons;
@@ -54,4 +56,5 @@ class EditorLayer : public Axiom::Layer {
     bool shouldRefreshInspector = false;
 
     Axiom::Entity selectedEntity = Axiom::Entity();
+    std::unique_ptr<TransformGizmo> transformGizmo;
 };

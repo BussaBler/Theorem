@@ -1,0 +1,13 @@
+CompileFlags:
+  CompilationDatabase: build
+  Remove:
+    - -Xclang
+    - -include-pch
+    - -Winvalid-pch
+---
+If:
+  PathMatch: Engine/Axiom/Source/.*
+CompileFlags:
+  Add:
+    - -include
+    - ../Engine/Axiom/Source/axpch.h

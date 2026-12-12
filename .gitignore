@@ -57,3 +57,7 @@ Build/
 
 Logs/
 RecentProjects.json
+
+# Shipping builds
+build-shipping/
+dist/

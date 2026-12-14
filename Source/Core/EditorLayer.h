@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/ActionStack.h"
 #include "ECS/Reflection.h"
 #include "EditorCamera.h"
 #include "Tools/TransformGizmo.h"
@@ -61,4 +62,6 @@ class EditorLayer : public Axiom::Layer {
     std::unique_ptr<TransformGizmo> transformGizmo;
     std::optional<Math::Vec2> lastHoverUv;
     bool draggingGizmo = false;
+
+    std::unique_ptr<ActionStack> actionStack;
 };

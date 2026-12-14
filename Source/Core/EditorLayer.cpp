@@ -1,6 +1,8 @@
 #include "EditorLayer.h"
 
+#include "Core/ActionStack.h"
 #include "Core/Log.h"
+#include "Core/TransformAction.h"
 #include "ECS/Components/TagComponent.h"
 #include "Event/KeyCodes.h"
 #include "Math/AxMath.h"
@@ -127,13 +129,13 @@ void EditorLayer::onAttach() {
     viewportImage->setOnPress([this](Math::Vec2 uv, Axiom::KeyCode button) {
         if (button == Axiom::KeyCode::LeftButton) {
             Math::Ray ray = editorCamera->screenPointToRay(uv);
-            draggingGizmo = transformGizmo->beginDrag(ray);
+            draggingGizmo = transformGizmo->beginDrag(*editorCamera, ray, uv, viewportImage->getArrangedSize());
         }
     });
     viewportImage->setOnDrag([this](Math::Vec2 uv) {
         if (draggingGizmo) {
             Math::Ray ray = editorCamera->screenPointToRay(uv);
-            transformGizmo->drag(ray);
+            transformGizmo->drag(*editorCamera, ray, uv, viewportImage->getArrangedSize());
         }
     });
     viewportImage->setOnRelease([this](Math::Vec2 uv, Axiom::KeyCode button) {
@@ -141,6 +143,7 @@ void EditorLayer::onAttach() {
             transformGizmo->endDrag();
             draggingGizmo = false;
             shouldRefreshInspector = true;
+            actionStack->record(std::make_unique<TransformAction>(selectedEntity, transformGizmo->getStartTransform(), transformGizmo->getEndTransform()));
         }
     });
     viewportPanel->addSlot(viewportImage).setHorizontalAlignment(Axiom::UIAlignment::Fill).setVerticalAlignment(Axiom::UIAlignment::Fill);
@@ -197,6 +200,8 @@ void EditorLayer::onAttach() {
     refreshInspectorPanel();
 
     transformGizmo = std::make_unique<TransformGizmo>();
+    transformGizmo->setMode(GizmoMode::Rotate);
+    actionStack = std::make_unique<ActionStack>();
 }
 
 void EditorLayer::onDetach() {
@@ -285,6 +290,29 @@ void EditorLayer::onEvent(Axiom::Event& event) {
                     return true;
                 }
                 return false;
+            case Axiom::KeyCode::Z:
+                if (e.hasPrimaryModifier()) {
+                    if (e.hasModifier(Axiom::KeyModifier::Shift)) {
+                        actionStack->redo();
+                    } else {
+                        actionStack->undo();
+                    }
+                    shouldRefreshInspector = true;
+                    shouldRefreshHierarchy = true;
+                    return true;
+                }
+                return false;
+            case Axiom::KeyCode::W:
+            case Axiom::KeyCode::E:
+            case Axiom::KeyCode::R:
+                if (e.hasPrimaryModifier() || Axiom::Input::isMouseButtonPressed(Axiom::KeyCode::RightButton)) {
+                    return false;
+                }
+                transformGizmo->setMode(e.getKeyCode() == Axiom::KeyCode::W   ? GizmoMode::Translate
+                                        : e.getKeyCode() == Axiom::KeyCode::E ? GizmoMode::Rotate
+                                                                              : GizmoMode::Scale);
+                updateGizmoHover();
+                return true;
             default:
                 return false;
             }
